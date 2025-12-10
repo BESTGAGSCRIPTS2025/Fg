@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ULTIMATE WEBHOOK HUNTER</title>
+    <style>
+        :root {
+            --bg: #0a0e17;
+            --accent: #00ffea;
+            --danger: #ff0066;
+            --success: #00ff88;
+        }
+        * { margin:0; padding:0; box-sizing:border-box; }
+        body {
+            background: var(--bg);
+            color: var(--accent);
+            font-family: 'Courier New', monospace;
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background-image: 
+                radial-gradient(circle at 20% 80%, rgba(0,255,234,0.1) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255,0,102,0.1) 0%, transparent 50%);
+            overflow-x: hidden;
+        }
+        .container {
+            width: 95%;
+            max-width: 900px;
+            background: rgba(10,14,23,0.95);
+            border: 2px solid var(--accent);
+            border-radius: 20px;
+            padding: 25px;
+            box-shadow: 0 0 40px rgba(0,255,234,0.4);
+            animation: glow 4s infinite alternate;
+        }
+        @keyframes glow { from { box-shadow: 0 0 40px rgba(0,255,234,0.4); } to { box-shadow: 0 0 60px rgba(0,255,234,0.7); } }
+        
+        h1 {
+            text-align: center;
+            font-size: 2.5em;
+            background: linear-gradient(90deg, #00ffff, #ff0066);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+            animation: titlePulse 3s infinite;
+        }
+        @keyframes titlePulse { 0%,100% { opacity:0.9; } 50% { opacity:1; } }
+
+        input {
+            width: 100%;
+            padding: 18px;
+            font-size: 1.1em;
+            background: #111;
+            border: 2px solid var(--accent);
+            color: #0f0;
+            border-radius: 12px;
+            margin: 15px 0;
+        }
+        button {
+            width: 100%;
+            padding: 18px;
+            font-size: 1.4em;
+            background: linear-gradient(45deg, #00ff88, #00ffff);
+            color: black;
+            border: none;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: 0.3s;
+            animation: buttonGlow 2s infinite alternate;
+        }
+        button:hover { transform: scale(1.05); }
+        @keyframes buttonGlow { from { box-shadow: 0 0 20px #0f0; } to { box-shadow: 0 0 40px #0f0; } }
+
+        #progressContainer {
+            width: 100%;
+            height: 30px;
+            background: #111;
+            border-radius: 15px;
+            overflow: hidden;
+            margin: 20px 0;
+            border: 2px solid var(--accent);
+            display: none;
+        }
+        #progressBar {
+            width: 0%;
+            height: 100%;
+            background: linear-gradient(90deg, #00ff88, #00ffff);
+            transition: width 0.4s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: black;
+            font-weight: bold;
+            font-size: 1.1em;
+        }
+
+        #result {
+            margin-top: 20px;
+            padding: 20px;
+            background: rgba(0,255,100,0.05);
+            border-radius: 15px;
+            border: 1px solid var(--success);
+            max-height: 60vh;
+            overflow-y: auto;
+            display: none;
+        }
+        .leak {
+            background: rgba(255,0,102,0.2);
+            padding: 12px;
+            margin: 10px 0;
+            border-left: 6px solid var(--danger);
+            border-radius: 8px;
+            word-break: break-all;
+            animation: leakAlert 1s;
+        }
+        @keyframes leakAlert { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+        .highlight { background: #ff0066; color: white; padding: 2px 6px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>ULTIMATE WEBHOOK HUNTER</h1>
+        <p style="text-align:center; color:#aaa; margin-bottom:20px;">
+            Works on mobile & PC • Scans full page + all links
+        </p>
+
+        <input type="text" id="urlInput" placeholder="https://example.com or .js file" />
+        <button onclick="startScan()">START HUNTING</button>
+
+        <div id="progressContainer">
+            <div id="progressBar">0%</div>
+        </div>
+
+        <div id="result"></div>
+    </div>
+
+    <script>
+        async function startScan() {
+            const url = document.getElementById('urlInput').value.trim();
+            const result = document.getElementById('result');
+            const progressContainer = document.getElementById('progressContainer');
+            const progressBar = document.getElementById('progressBar');
+
+            if (!url) return alert("Enter a URL!");
+
+            result.style.display = 'none';
+            progressContainer.style.display = 'block';
+            progressBar.style.width = '0%';
+            progressBar.textContent = '0%';
+
+            let allText = '';
+            let found = [];
+
+            try {
+                // Step 1: Fetch main page
+                updateProgress(10, "Connecting...");
+                const mainResp = await fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(url));
+                if (!mainResp.ok) throw "Failed";
+                const mainText = await mainResp.text();
+                allText += mainText;
+
+                updateProgress(40, "Scanning main page...");
+
+                // Step 2: Extract and scan all .js / .lua / .txt links
+                const scriptUrls = [...mainText.matchAll(/(https?:\/\/[^\s"'<>]+\.(js|lua|txt|json)[^\s"'<>]*)/gi)]
+                    .map(m => m[1]).slice(0, 15); // Limit to 15 to avoid abuse
+
+                for (let i = 0; i < scriptUrls.length; i++) {
+                    const scriptUrl = scriptUrls[i];
+                    updateProgress(40 + (i / scriptUrls.length) * 50, `Scanning script ${i+1}/${scriptUrls.length}...`);
+                    try {
+                        const resp = await fetch('https://api.allorigins.win/raw?url=' + encodeURIComponent(scriptUrl));
+                        if (resp.ok) {
+                            const scriptText = await resp.text();
+                            allText += '\n' + scriptText;
+                        }
+                    } catch(e) {}
+                }
+
+                updateProgress(95, "Finalizing results...");
+
+                // Final scan for sensitive stuff
+                const lines = allText.split('\n');
+                const regex = /(https?:\/\/[^\s"'<>]+(?:discord(?:app)?\.com\/api\/webhooks|webhook|token|api[-_]?key|secret|oauth|client[-_]?id|sk_live_|AIza|ghp_|gho_)[^\s"'<>]*)/gi;
+
+                lines.forEach(line => {
+                    const matches = [...line.matchAll(regex)];
+                    matches.forEach(match => {
+                        const leaked = match[0];
+                        if (!found.includes(leaked)) {
+                            found.push(leaked);
+                            const highlighted = line
+                                .replace(leaked, `<span class="highlight">${leaked}</span>`);
+                            result.innerHTML += `<div class="leak"><strong>Found:</strong> ${highlighted}</div>`;
+                        }
+                    });
+                });
+
+                updateProgress(100, "Complete!");
+
+                if (found.length > 0) {
+                    result.innerHTML = `<h2 style="color:#ff0066; text-align:center;">${found.length} LEAK(S) DETECTED!</h2>` + result.innerHTML;
+                } else {
+                    result.innerHTML = `<h2 style="color:#00ff88; text-align:center;">No leaks found</h2><p>No webhooks or API keys detected.</p>`;
+                }
+
+            } catch (e) {
+                result.innerHTML = `<p style="color:#ff0066;">Failed to scan. Try a direct .js/.lua file!</p>`;
+            }
+
+            result.style.display = 'block';
+            setTimeout(() => progressContainer.style.display = 'none', 2000);
+        }
+
+        function updateProgress(percent, text) {
+            document.getElementById('progressBar').style.width = percent + '%';
+            document.getElementById('progressBar').textContent = Math.round(percent) + '% ' + text;
+        }
+
+        // Enter key support
+        document.getElementById('urlInput').addEventListener('keypress', e => {
+            if (e.key === 'Enter') startScan();
+        });
+    </script>
+</body>
+</html>
